@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LINE 貼圖切割工具</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = { darkMode: 'class' }</script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; }
+    #main-canvas { display: block; touch-action: none; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .ctrl-btn {
+      width: 30px; height: 30px; border-radius: 7px;
+      background: #1e293b; border: 1px solid #334155;
+      color: #94a3b8; font-size: 20px; line-height: 1;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; user-select: none; transition: all .15s;
+    }
+    .ctrl-btn:hover { background: #334155; border-color: #4ade80; color: #4ade80; }
+    .ctrl-btn:active { transform: scale(.92); }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 h-screen overflow-hidden flex">
+
+<!-- ═══════════════════════════ SIDEBAR ═══════════════════════════ -->
+<aside class="w-64 bg-gray-900 border-r border-gray-800 flex flex-col shrink-0 overflow-y-auto">
+
+  <!-- Title -->
+  <div class="px-4 py-4 border-b border-gray-800">
+    <div class="flex items-center gap-2 mb-1">
+      <span class="w-2.5 h-2.5 rounded-full bg-green-400 shadow shadow-green-400/50"></span>
+      <span class="font-bold text-green-400 text-sm tracking-wide">LINE 貼圖切割工具</span>
+    </div>
+    <p class="text-xs text-gray-600 leading-relaxed">圖片在瀏覽器本機處理，不上傳任何伺服器</p>
+  </div>
+
+  <!-- Upload -->
+  <div class="px-4 py-4 border-b border-gray-800">
+    <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider mb-3">上傳圖片</p>
+    <label id="upload-label" for="file-input"
+      class="flex flex-col items-center justify-center w-full h-24 rounded-xl border-2 border-dashed
+             border-gray-700 cursor-pointer hover:border-green-500/70 hover:bg-green-950/20 transition-all">
+      <svg class="w-7 h-7 text-gray-600 mb-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+          d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+      </svg>
+      <span class="text-xs text-gray-500">點擊或拖放圖片</span>
+    </label>
+    <input id="file-input" type="file" accept="image/*" class="hidden">
+    <div id="img-info" class="text-xs text-gray-600 text-center mt-2 min-h-[16px]"></div>
+  </div>
+
+  <!-- Grid Controls -->
+  <div class="px-4 py-4 border-b border-gray-800">
+    <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider mb-4">切割網格</p>
+
+    <!-- Rows -->
+    <div class="flex items-center justify-between mb-3">
+      <div>
+        <div class="text-sm text-gray-300">橫列 <span class="text-gray-600 text-xs">(Rows)</span></div>
+        <div class="text-xs text-gray-600 font-mono" id="row-info">4 列 → 3 條線</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button class="ctrl-btn" id="row-minus">−</button>
+        <span id="row-count" class="text-base font-bold font-mono text-green-400 w-5 text-center">4</span>
+        <button class="ctrl-btn" id="row-plus">+</button>
+      </div>
+    </div>
+
+    <!-- Cols -->
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <div class="text-sm text-gray-300">縱列 <span class="text-gray-600 text-xs">(Cols)</span></div>
+        <div class="text-xs text-gray-600 font-mono" id="col-info">2 列 → 1 條線</div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button class="ctrl-btn" id="col-minus">−</button>
+        <span id="col-count" class="text-base font-bold font-mono text-green-400 w-5 text-center">2</span>
+        <button class="ctrl-btn" id="col-plus">+</button>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-between">
+      <span class="text-xs text-green-500 font-medium" id="total-label">共 8 個貼圖</span>
+      <button id="reset-btn"
+        class="text-xs px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-700
+               hover:border-gray-600 hover:bg-gray-700 text-gray-400 hover:text-gray-200 transition-all">
+        重置等分
+      </button>
+    </div>
+  </div>
+
+  <!-- Coordinates -->
+  <div class="px-4 py-4 border-b border-gray-800 flex-1 min-h-0">
+    <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider mb-3">切割座標</p>
+    <div id="coords" class="text-xs font-mono space-y-0.5 max-h-48 overflow-y-auto text-gray-500">
+      <div class="text-gray-700 italic">尚未載入圖片</div>
+    </div>
+  </div>
+
+  <!-- Export -->
+  <div class="px-4 py-4">
+    <p class="text-xs text-gray-600 mb-2 leading-relaxed">
+      輸出尺寸：<span class="text-gray-400 font-mono">370 × 320 px</span>（含透明邊）
+    </p>
+    <button id="export-btn" disabled
+      class="w-full py-2.5 rounded-xl text-sm font-semibold transition-all duration-200
+             bg-green-700 hover:bg-green-600 text-white
+             disabled:bg-gray-800 disabled:text-gray-600 disabled:cursor-not-allowed">
+      導出全部貼圖
+    </button>
+    <div id="export-msg" class="text-xs text-center text-green-400 mt-2 min-h-[16px]"></div>
+  </div>
+
+</aside>
+
+<!-- ═══════════════════════════ MAIN ═══════════════════════════ -->
+<div class="flex-1 flex flex-col overflow-hidden">
+
+  <!-- Canvas Area -->
+  <div id="canvas-zone"
+    class="flex-1 overflow-auto bg-gray-950 flex items-center justify-center p-4 relative">
+
+    <!-- Placeholder (shown before image load) -->
+    <div id="placeholder"
+      class="flex flex-col items-center justify-center text-center pointer-events-none select-none">
+      <div class="w-28 h-28 rounded-2xl bg-gray-900 border-2 border-dashed border-gray-800
+                  flex items-center justify-center mb-5">
+        <svg class="w-14 h-14 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1"
+            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+        </svg>
+      </div>
+      <p class="text-gray-600 text-lg font-medium">請上傳圖片開始切割</p>
+      <p class="text-gray-700 text-sm mt-1.5">上傳後圖片將完整顯示，可直接拖動切割線</p>
+    </div>
+
+    <!-- Canvas (hidden until image loaded) -->
+    <canvas id="main-canvas" class="hidden rounded shadow-2xl shadow-black/70"></canvas>
+  </div>
+
+  <!-- Preview Strip -->
+  <div class="shrink-0 bg-gray-900 border-t border-gray-800" style="height:176px;">
+    <div id="preview-strip"
+      class="h-full flex items-center gap-2 px-3 overflow-x-auto overflow-y-hidden">
+      <p id="preview-hint" class="text-xs text-gray-700 italic whitespace-nowrap select-none">
+        載入圖片後顯示各貼圖預覽
+      </p>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════ SCRIPT ═══════════════════════════ -->
+<script>
+'use strict';
+
+// ─────────────────────────── CONSTANTS ───────────────────────────
+const MAX_W       = 820;   // max canvas display width (px)
+const MAX_H       = 580;   // max canvas display height (px)
+const HIT         = 10;    // px tolerance for line hit-detection
+const MIN_GAP     = 0.025; // minimum fraction between adjacent lines
+const EXPORT_W    = 370;
+const EXPORT_H    = 320;
+const PREV_H      = 148;   // preview strip item height
+
+// ─────────────────────────── STATE ───────────────────────────────
+const S = {
+  img:      null,     // HTMLImageElement
+  cw:       0,        // canvas pixel width (= image display width)
+  ch:       0,        // canvas pixel height (= image display height)
+  hLines:   [],       // horizontal dividers as fractions 0…1 (Y axis)
+  vLines:   [],       // vertical dividers   as fractions 0…1 (X axis)
+  rows:     4,
+  cols:     2,
+  drag:     null,     // { type:'h'|'v', idx:number } | null
+  hover:    null,     // same | null
+};
+
+// ─────────────────────────── DOM ─────────────────────────────────
+const canvas      = document.getElementById('main-canvas');
+const ctx         = canvas.getContext('2d');
+const placeholder = document.getElementById('placeholder');
+const fileInput   = document.getElementById('file-input');
+const uploadLabel = document.getElementById('upload-label');
+const imgInfo     = document.getElementById('img-info');
+const rowCountEl  = document.getElementById('row-count');
+const colCountEl  = document.getElementById('col-count');
+const rowInfoEl   = document.getElementById('row-info');
+const colInfoEl   = document.getElementById('col-info');
+const totalLabel  = document.getElementById('total-label');
+const coordsEl    = document.getElementById('coords');
+const previewStrip= document.getElementById('preview-strip');
+const previewHint = document.getElementById('preview-hint');
+const exportBtn   = document.getElementById('export-btn');
+const exportMsg   = document.getElementById('export-msg');
+
+let previewItems  = []; // { canvas:HTMLCanvasElement, label:HTMLElement }
+
+// ─────────────────────────── UTILS ───────────────────────────────
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** Mouse position in canvas pixel space (accounts for CSS scaling). */
+function canvasXY(e) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) * (S.cw / r.width),
+    y: (e.clientY - r.top)  * (S.ch / r.height),
+  };
+}
+
+const hPx = f => f * S.ch;   // fraction → canvas Y pixel
+const vPx = f => f * S.cw;   // fraction → canvas X pixel
+
+// ─────────────────── INIT LINES (equal spacing) ──────────────────
+function initLines() {
+  S.hLines = Array.from({ length: S.rows - 1 }, (_, i) => (i + 1) / S.rows);
+  S.vLines = Array.from({ length: S.cols - 1 }, (_, i) => (i + 1) / S.cols);
+}
+
+// ────────────────────────── IMAGE LOAD ───────────────────────────
+function loadImage(file) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      S.img = img;
+
+      // Size canvas to fit image within MAX bounds, preserving aspect ratio
+      const ar = img.naturalWidth / img.naturalHeight;
+      if (ar >= MAX_W / MAX_H) {
+        S.cw = MAX_W;
+        S.ch = Math.round(MAX_W / ar);
+      } else {
+        S.ch = MAX_H;
+        S.cw = Math.round(MAX_H * ar);
+      }
+
+      canvas.width  = S.cw;
+      canvas.height = S.ch;
+
+      initLines();
+      setupPreviews();
+
+      // Show canvas, hide placeholder
+      canvas.classList.remove('hidden');
+      placeholder.style.display = 'none';
+      exportBtn.disabled = false;
+      imgInfo.textContent = `${img.naturalWidth} × ${img.naturalHeight} px`;
+
+      render();
+      updateSidebar();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ═══════════════════════ DRAWING MODULE ══════════════════════════
+
+function render() {
+  if (!S.img) return;
+  drawCanvas();
+  renderPreviews();
+}
+
+function drawCanvas() {
+  // 1. Draw image (fills entire canvas)
+  ctx.clearRect(0, 0, S.cw, S.ch);
+  ctx.drawImage(S.img, 0, 0, S.cw, S.ch);
+
+  // 2. Overlay lines
+  S.hLines.forEach((f, i) => drawHLine(hPx(f), i));
+  S.vLines.forEach((f, i) => drawVLine(vPx(f), i));
+}
+
+function isActive(type, i) {
+  return (S.hover?.type === type && S.hover?.idx === i) ||
+         (S.drag?.type  === type && S.drag?.idx  === i);
+}
+
+function drawHLine(y, i) {
+  const active = isActive('h', i);
+
+  // Drop shadow for visibility on any background
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.6)';
+  ctx.shadowBlur  = active ? 6 : 4;
+
+  ctx.beginPath();
+  ctx.moveTo(0, y);
+  ctx.lineTo(S.cw, y);
+  ctx.strokeStyle = active ? '#4ade80' : 'rgba(255,255,255,0.75)';
+  ctx.lineWidth   = active ? 2.5 : 1.5;
+  ctx.setLineDash(active ? [] : [10, 6]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Label badge
+  drawBadge(S.cw / 2, y, `H${i + 1}`, active);
+}
+
+function drawVLine(x, i) {
+  const active = isActive('v', i);
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.6)';
+  ctx.shadowBlur  = active ? 6 : 4;
+
+  ctx.beginPath();
+  ctx.moveTo(x, 0);
+  ctx.lineTo(x, S.ch);
+  ctx.strokeStyle = active ? '#4ade80' : 'rgba(255,255,255,0.75)';
+  ctx.lineWidth   = active ? 2.5 : 1.5;
+  ctx.setLineDash(active ? [] : [10, 6]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Label badge
+  drawBadge(x, S.ch / 2, `V${i + 1}`, active);
+}
+
+function drawBadge(x, y, text, active) {
+  const pad  = 5;
+  const fz   = 11;
+  ctx.font   = `bold ${fz}px monospace`;
+  const tw   = ctx.measureText(text).width;
+  const bw   = tw + pad * 2;
+  const bh   = fz + pad * 2;
+  const bx   = x - bw / 2;
+  const by   = y - bh / 2;
+  const r    = 5;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.5)';
+  ctx.shadowBlur  = 6;
+
+  // Badge background
+  ctx.beginPath();
+  ctx.moveTo(bx + r, by);
+  ctx.lineTo(bx + bw - r, by);
+  ctx.arcTo(bx + bw, by, bx + bw, by + r, r);
+  ctx.lineTo(bx + bw, by + bh - r);
+  ctx.arcTo(bx + bw, by + bh, bx + bw - r, by + bh, r);
+  ctx.lineTo(bx + r, by + bh);
+  ctx.arcTo(bx, by + bh, bx, by + bh - r, r);
+  ctx.lineTo(bx, by + r);
+  ctx.arcTo(bx, by, bx + r, by, r);
+  ctx.closePath();
+
+  ctx.fillStyle = active ? '#166534' : 'rgba(15,23,42,0.82)';
+  ctx.fill();
+  ctx.strokeStyle = active ? '#4ade80' : 'rgba(255,255,255,0.3)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.restore();
+
+  // Text
+  ctx.fillStyle = active ? '#4ade80' : 'rgba(255,255,255,0.9)';
+  ctx.font      = `bold ${fz}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x, y + 0.5);
+}
+
+// ═══════════════════════ PREVIEW MODULE ══════════════════════════
+
+/** Compute all cell boundaries in original-image pixels. */
+function getCells() {
+  if (!S.img) return [];
+  const sx = S.img.naturalWidth  / S.cw;
+  const sy = S.img.naturalHeight / S.ch;
+  const yB = [0, ...S.hLines, 1];
+  const xB = [0, ...S.vLines, 1];
+  const cells = [];
+  for (let r = 0; r < yB.length - 1; r++) {
+    for (let c = 0; c < xB.length - 1; c++) {
+      cells.push({
+        srcX:  xB[c]                 * S.cw * sx,
+        srcY:  yB[r]                 * S.ch * sy,
+        srcW: (xB[c+1] - xB[c])     * S.cw * sx,
+        srcH: (yB[r+1] - yB[r])     * S.ch * sy,
+        row: r, col: c,
+      });
+    }
+  }
+  return cells;
+}
+
+function setupPreviews() {
+  previewStrip.innerHTML = '';
+  previewItems = [];
+  previewHint.style.display = 'none';
+
+  for (let r = 0; r < S.rows; r++) {
+    for (let c = 0; c < S.cols; c++) {
+      const wrap = document.createElement('div');
+      wrap.className = 'flex flex-col items-center gap-1 shrink-0';
+
+      const pc = document.createElement('canvas');
+      pc.className = 'rounded border border-gray-700/60 block';
+
+      const lbl = document.createElement('div');
+      lbl.className = 'text-xs text-gray-600 font-mono';
+      lbl.textContent = `R${r+1}C${c+1}`;
+
+      wrap.appendChild(pc);
+      wrap.appendChild(lbl);
+      previewStrip.appendChild(wrap);
+      previewItems.push({ canvas: pc });
+    }
+  }
+}
+
+function renderPreviews() {
+  if (!S.img) return;
+  const cells = getCells();
+
+  previewItems.forEach((item, i) => {
+    if (i >= cells.length) return;
+    const { srcX, srcY, srcW, srcH } = cells[i];
+    const pc = item.canvas;
+
+    // Set preview size proportional to cell, constrained to PREV_H
+    const ar  = srcW / srcH;
+    const pw  = Math.round(PREV_H * ar);
+    const ph  = PREV_H;
+
+    if (pc.width !== pw || pc.height !== ph) {
+      pc.width  = pw;
+      pc.height = ph;
+    }
+
+    const pCtx = pc.getContext('2d');
+    pCtx.clearRect(0, 0, pw, ph);
+    pCtx.drawImage(S.img, srcX, srcY, srcW, srcH, 0, 0, pw, ph);
+
+    // Subtle border overlay
+    pCtx.strokeStyle = 'rgba(74,222,128,0.2)';
+    pCtx.lineWidth   = 1;
+    pCtx.strokeRect(0.5, 0.5, pw - 1, ph - 1);
+  });
+}
+
+// ═══════════════════════ SIDEBAR UI ══════════════════════════════
+
+function updateSidebar() {
+  rowCountEl.textContent = S.rows;
+  colCountEl.textContent = S.cols;
+  rowInfoEl.textContent  = `${S.rows} 列 → ${S.rows - 1} 條線`;
+  colInfoEl.textContent  = `${S.cols} 行 → ${S.cols - 1} 條線`;
+  totalLabel.textContent = `共 ${S.rows * S.cols} 個貼圖`;
+  updateCoords();
+}
+
+function updateCoords() {
+  if (!S.img) {
+    coordsEl.innerHTML = '<div class="text-gray-700 italic">尚未載入圖片</div>';
+    return;
+  }
+  const sx = S.img.naturalWidth  / S.cw;
+  const sy = S.img.naturalHeight / S.ch;
+  let html = '';
+
+  if (S.hLines.length) {
+    html += '<div class="text-gray-600 mb-1">水平線 Y（原圖 px）</div>';
+    S.hLines.forEach((f, i) => {
+      const py = Math.round(f * S.ch * sy);
+      html += `<div><span class="text-gray-600">H${i+1}:</span> <span class="text-green-400">${py} px</span></div>`;
+    });
+  }
+  if (S.vLines.length) {
+    html += '<div class="text-gray-600 mt-2 mb-1">垂直線 X（原圖 px）</div>';
+    S.vLines.forEach((f, i) => {
+      const px = Math.round(f * S.cw * sx);
+      html += `<div><span class="text-gray-600">V${i+1}:</span> <span class="text-green-400">${px} px</span></div>`;
+    });
+  }
+  if (!S.hLines.length && !S.vLines.length) {
+    html = '<div class="text-gray-700 italic">無切割線（1×1）</div>';
+  }
+  coordsEl.innerHTML = html;
+}
+
+// ═══════════════════════ INTERACTION MODULE ═══════════════════════
+
+/** Find which line (if any) is near (x, y). Returns {type, idx} or null. */
+function hitTest(x, y) {
+  for (let i = 0; i < S.hLines.length; i++) {
+    if (Math.abs(y - hPx(S.hLines[i])) <= HIT) return { type: 'h', idx: i };
+  }
+  for (let i = 0; i < S.vLines.length; i++) {
+    if (Math.abs(x - vPx(S.vLines[i])) <= HIT) return { type: 'v', idx: i };
+  }
+  return null;
+}
+
+canvas.addEventListener('mousedown', e => {
+  const p   = canvasXY(e);
+  const hit = hitTest(p.x, p.y);
+  if (hit) {
+    S.drag = hit;
+    e.preventDefault();
+  }
+});
+
+// Use window so drag continues even if mouse leaves canvas
+window.addEventListener('mousemove', e => {
+  const p = canvasXY(e);
+
+  if (S.drag) {
+    // ── Move the dragged line ──
+    const { type, idx } = S.drag;
+    if (type === 'h') {
+      const lo = idx > 0                  ? S.hLines[idx - 1] + MIN_GAP : MIN_GAP;
+      const hi = idx < S.hLines.length-1 ? S.hLines[idx + 1] - MIN_GAP : 1 - MIN_GAP;
+      S.hLines[idx] = clamp(p.y / S.ch, lo, hi);
+    } else {
+      const lo = idx > 0                  ? S.vLines[idx - 1] + MIN_GAP : MIN_GAP;
+      const hi = idx < S.vLines.length-1 ? S.vLines[idx + 1] - MIN_GAP : 1 - MIN_GAP;
+      S.vLines[idx] = clamp(p.x / S.cw, lo, hi);
+    }
+    drawCanvas();       // synchronous: keep drag feeling instant
+    renderPreviews();
+    updateCoords();
+
+  } else {
+    // ── Hover detection ──
+    const hit = hitTest(p.x, p.y);
+    const changed = JSON.stringify(hit) !== JSON.stringify(S.hover);
+    S.hover = hit;
+
+    canvas.style.cursor = hit
+      ? (hit.type === 'h' ? 'row-resize' : 'col-resize')
+      : 'default';
+
+    if (changed) drawCanvas(); // redraw only when hover state changes
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  if (S.drag) {
+    S.drag = null;
+    drawCanvas();
+  }
+});
+
+// ═══════════════════════ EXPORT MODULE ═══════════════════════════
+
+function exportAll() {
+  const cells = getCells();
+  if (!cells.length || !S.img) return;
+
+  exportBtn.disabled = true;
+  let done = 0;
+
+  cells.forEach((cell, i) => {
+    setTimeout(() => {
+      const ec   = document.createElement('canvas');
+      ec.width   = EXPORT_W;
+      ec.height  = EXPORT_H;
+      const ectx = ec.getContext('2d');
+
+      ectx.clearRect(0, 0, EXPORT_W, EXPORT_H);
+
+      // Fit cell into 370×320, centred, transparent letterbox
+      const ar = cell.srcW / cell.srcH;
+      let dw, dh;
+      if (ar > EXPORT_W / EXPORT_H) { dw = EXPORT_W; dh = Math.round(EXPORT_W / ar); }
+      else                           { dh = EXPORT_H; dw = Math.round(EXPORT_H * ar); }
+      const dx = Math.round((EXPORT_W - dw) / 2);
+      const dy = Math.round((EXPORT_H - dh) / 2);
+
+      ectx.drawImage(S.img, cell.srcX, cell.srcY, cell.srcW, cell.srcH, dx, dy, dw, dh);
+
+      const a = document.createElement('a');
+      a.download = `sticker_R${cell.row+1}C${cell.col+1}.png`;
+      a.href     = ec.toDataURL('image/png');
+      a.click();
+
+      done++;
+      exportMsg.textContent = done < cells.length
+        ? `導出中… ${done}/${cells.length}`
+        : `✓ 完成！共 ${cells.length} 張`;
+
+      if (done === cells.length) {
+        exportBtn.disabled = false;
+        setTimeout(() => { exportMsg.textContent = ''; }, 4000);
+      }
+    }, i * 110);
+  });
+}
+
+// ═══════════════════════ CONTROL PANEL ═══════════════════════════
+
+fileInput.addEventListener('change', e => {
+  if (e.target.files[0]) loadImage(e.target.files[0]);
+});
+
+// Drag-and-drop on upload label
+['dragover','dragenter'].forEach(ev => {
+  uploadLabel.addEventListener(ev, e => {
+    e.preventDefault();
+    uploadLabel.classList.add('border-green-500', 'bg-green-950/20');
+  });
+});
+['dragleave','drop'].forEach(ev => {
+  uploadLabel.addEventListener(ev, () => {
+    uploadLabel.classList.remove('border-green-500', 'bg-green-950/20');
+  });
+});
+uploadLabel.addEventListener('drop', e => {
+  e.preventDefault();
+  if (e.dataTransfer.files[0]) loadImage(e.dataTransfer.files[0]);
+});
+
+// Drag-and-drop on canvas zone
+const canvasZone = document.getElementById('canvas-zone');
+canvasZone.addEventListener('dragover', e => {
+  e.preventDefault();
+  canvasZone.classList.add('ring-2', 'ring-inset', 'ring-green-500/30');
+});
+canvasZone.addEventListener('dragleave', () => {
+  canvasZone.classList.remove('ring-2', 'ring-inset', 'ring-green-500/30');
+});
+canvasZone.addEventListener('drop', e => {
+  e.preventDefault();
+  canvasZone.classList.remove('ring-2', 'ring-inset', 'ring-green-500/30');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) loadImage(f);
+});
+
+function changeRows(d) {
+  S.rows = clamp(S.rows + d, 1, 12);
+  initLines(); setupPreviews(); render(); updateSidebar();
+}
+function changeCols(d) {
+  S.cols = clamp(S.cols + d, 1, 12);
+  initLines(); setupPreviews(); render(); updateSidebar();
+}
+
+document.getElementById('row-minus').addEventListener('click', () => changeRows(-1));
+document.getElementById('row-plus') .addEventListener('click', () => changeRows(+1));
+document.getElementById('col-minus').addEventListener('click', () => changeCols(-1));
+document.getElementById('col-plus') .addEventListener('click', () => changeCols(+1));
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+  initLines(); render(); updateCoords();
+});
+
+exportBtn.addEventListener('click', exportAll);
+
+// ── Init sidebar numbers ──
+updateSidebar();
+</script>
+</body>
+</html>
